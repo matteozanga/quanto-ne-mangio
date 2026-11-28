@@ -239,7 +239,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
       <label for="want" class="bigl">Cosa ti va di mangiare?</label>
       <textarea id="want" placeholder="es. una busta di salmone da 100 g, uova, riso e mozzarella"></textarea>
       <div class="chips" id="chips"></div>
-      <div class="regrow"><button class="btn pri" type="button" id="go">Calcola le quantità</button><button class="btn" type="button" id="scanq">Scansiona un codice a barre</button><button class="btn" type="button" id="kset"></button></div>
+      <div class="regrow"><button class="btn pri" type="button" id="go">Calcola le quantità</button><button class="btn" type="button" id="scanq">Fotografa il codice a barre</button><button class="btn" type="button" id="labq">Fotografa i valori nutrizionali</button><button class="btn" type="button" id="kset"></button></div>
       <div id="kbox" hidden><label for="kin">Kcal per questo pasto<input id="kin" type="number" inputmode="numeric" min="0" step="10"></label></div>
       <p class="note" id="askmsg"></p>
     </div>
@@ -358,6 +358,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <div class="dlg" id="dlg" hidden><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="dlgt" id="dlgbox"></div></div>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+<div id="reader2" hidden></div>
 <input type="file" id="bcphoto" accept="image/*" capture="environment" hidden>
 <input type="file" id="importf" accept="application/json,.json" hidden>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -596,8 +597,8 @@ function attachSearch(inp,box,ctx,onPick){
     let h=r.map((f,i)=>'<button type="button" data-i="'+i+'"><span>'+esc(f.name)+'</span><small>'+n0(f.per.kcal)+' kcal/100 g'+(f.unitG?' · '+esc(f.unitLabel||'pezzo')+' '+n0(f.unitG)+' g':'')+'</small></button>').join('');
     if(q){if(aiOn())h+='<button type="button" class="act" data-a="est">Stima «'+esc(q)+'» con Claude</button>';
       h+='<button type="button" class="act" data-a="man">Inserisci «'+esc(q)+'» a mano</button>';}
-    h+='<button type="button" class="act" data-a="scan">Scansiona un codice a barre</button>';
-    if(aiOn())h+='<button type="button" class="act" data-a="lab">Leggi l\'etichetta da una foto</button>';
+    h+='<button type="button" class="act" data-a="scan">Fotografa un codice a barre</button>';
+    if(aiOn())h+='<button type="button" class="act" data-a="lab">Fotografa i valori nutrizionali</button>';
     box.innerHTML=h;box.hidden=false;box._r=r;};
   inp.addEventListener('input',draw);inp.addEventListener('focus',draw);
   inp.addEventListener('keydown',e=>{const bs=[...box.querySelectorAll('button')];if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();sel=(sel+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;bs.forEach((b,i)=>b.classList.toggle('on',i===sel));}else if(e.key==='Enter'){e.preventDefault();(bs[sel>=0?sel:0]||{click(){}}).click();}else if(e.key==='Escape')box.hidden=true;});
@@ -605,7 +606,7 @@ function attachSearch(inp,box,ctx,onPick){
     if(b.dataset.i!=null){onPick(box._r[+b.dataset.i]);inp.value='';}
     else if(b.dataset.a==='est'){estimate(q);inp.value='';}
     else if(b.dataset.a==='lab'){$('#photo').click();inp.value='';}
-    else if(b.dataset.a==='scan'){openScan();inp.value='';}
+    else if(b.dataset.a==='scan'){$('#bcphoto').click();inp.value='';}
     else{openFood(blank(q),true);inp.value='';}});
   document.addEventListener('click',e=>{if(!e.target.closest('.search'))box.hidden=true;});
 }
@@ -875,26 +876,24 @@ function renderSum(){const c=ctx(),en=c.en,P=c.P,sp=MEALS.reduce((a,m)=>a+(+(P.s
 
 /* ---------- codice a barre ---------- */
 let scanner=null,looking=false;
-function openScan(){
-  const box=$('#dlgbox');box.innerHTML='<h2 id="dlgt">Codice a barre</h2><div class="reader" id="reader"></div><p class="note" id="scmsg">Inquadra il codice a barre dentro il riquadro, con il telefono a 10–15 cm: si legge da solo, senza premere niente.</p><div><button class="btn pri" type="button" id="scph">Fotografa il codice</button></div><div id="reader2" hidden></div><label for="bc">Oppure scrivi il codice<input id="bc" inputmode="numeric" autocomplete="off"></label><div class="bar"><button class="btn" type="button" id="scx">Chiudi</button><button class="btn pri" type="button" id="scgo">Cerca</button></div>';
+function openScan(err){
+  const box=$('#dlgbox');box.innerHTML='<h2 id="dlgt">Codice a barre</h2>'+(err?'<p class="err">'+esc(err)+'</p>':'')+'<div class="bar" style="justify-content:flex-start"><button class="btn pri" type="button" id="scph">Fotografa il codice a barre</button>'+(aiOn()?'<button class="btn" type="button" id="sclab">Fotografa i valori nutrizionali</button>':'')+'</div><p class="note" id="scmsg">Scatta una foto ravvicinata del codice a barre, dritta e con buona luce.</p><label for="bc">Oppure scrivi il numero sotto il codice<input id="bc" inputmode="numeric" autocomplete="off"></label><div class="bar"><button class="btn" type="button" id="scx">Chiudi</button><button class="btn pri" type="button" id="scgo">Cerca</button></div>';
   $('#dlg').hidden=false;$('#scx').onclick=closeScan;
   $('#scph').onclick=()=>{$('#bcphoto').click();};
+  if($('#sclab'))$('#sclab').onclick=()=>{closeScan();$('#photo').click();};
   $('#scgo').onclick=()=>{const c=$('#bc').value.replace(/\D/g,'');if(c.length>=8)lookup(c);};
   $('#bc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#scgo').click();}});
-  if(!window.Html5Qrcode){$('#reader').hidden=true;$('#scph').hidden=true;$('#scmsg').textContent='Lettore non disponibile: scrivi il codice.';return;}
-  try{const F=window.Html5QrcodeSupportedFormats||{};
-    scanner=new Html5Qrcode('reader',{verbose:false,formatsToSupport:FMT(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-    scanner.start({facingMode:'environment'},{fps:15,aspectRatio:1.333,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1440},advanced:[{focusMode:'continuous'}]},qrbox:(w,hh)=>({width:Math.floor(Math.min(w*.92,360)),height:Math.floor(Math.min(hh*.5,160))})},t=>{const c=String(t).replace(/\D/g,'');if(c.length>=8)lookup(c);},()=>{})
-      .catch(()=>{$('#reader').hidden=true;$('#scmsg').textContent='Fotocamera non disponibile: scrivi il codice qui sotto.';});
-  }catch(e){$('#reader').hidden=true;$('#scmsg').textContent='Fotocamera non disponibile: scrivi il codice qui sotto.';}
 }
+async function shrink(file,max){const bmp=await createImageBitmap(file),sc=Math.min(1,max/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*sc);c.height=Math.round(bmp.height*sc);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));return{bmp:c,file:new File([b],'code.jpg',{type:'image/jpeg'})};}
 function FMT(){const F=window.Html5QrcodeSupportedFormats||{};return[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E].filter(x=>x!=null);}
 async function scanPhoto(file){
-  const m=$('#scmsg');if(m)m.textContent='Leggo il codice dalla foto…';
-  try{if(scanner){try{await scanner.stop();}catch(e){}}
-    const r=new Html5Qrcode('reader2',{verbose:false,formatsToSupport:FMT(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
-    const t=await r.scanFile(file,false);try{r.clear();}catch(e){}const c=String(t).replace(/\D/g,'');if(c.length>=8){lookup(c);return;}throw 0;}
-  catch(e){if(m)m.textContent='Non riesco a leggere il codice nella foto: riprova più da vicino e con buona luce, oppure scrivi il numero qui sotto.';}
+  toast('Leggo il codice…');let code='';
+  try{
+    if('BarcodeDetector' in window){try{const s=await shrink(file,2000),d=new window.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e']}),r=await d.detect(s.bmp);if(r&&r[0])code=r[0].rawValue;}catch(e){}}
+    if(!code&&window.Html5Qrcode){for(const mx of[1600,1000,2400]){try{const s=await shrink(file,mx),r=new Html5Qrcode('reader2',{verbose:false,formatsToSupport:FMT()});const t=await r.scanFile(s.file,false);try{r.clear();}catch(e){}code=t;break;}catch(e){}}}
+  }catch(e){}
+  code=String(code||'').replace(/\D/g,'');
+  if(code.length>=8)lookup(code);else openScan('Non riesco a leggere il codice in questa foto. Riprova più da vicino, oppure scrivi il numero o fotografa i valori nutrizionali.');
 }
 async function closeScan(){const s=scanner;scanner=null;if(s){try{await s.stop();}catch(e){}try{s.clear();}catch(e){}}$('#dlg').hidden=true;}
 async function lookup(code){
@@ -908,7 +907,7 @@ async function lookup(code){
     const kcal=n['energy-kcal_100g']!=null?n['energy-kcal_100g']:n.energy_100g!=null?n.energy_100g/4.184:null;
     await closeScan();looking=false;
     if(!p||kcal==null){const f=blank('');f.barcode=code;
-      if(aiOn()){toast('Prodotto non trovato: fotografa l\'etichetta.');UI.pendingBarcode=code;$('#photo').click();}else{toast('Prodotto non trovato: inseriscilo a mano.');openFood(f,true);}return;}
+      if(aiOn()){UI.pendingBarcode=code;openScan('Codice '+code+' non trovato su Open Food Facts: fotografa i valori nutrizionali della confezione.');}else{toast('Prodotto non trovato: inseriscilo a mano.');openFood(f,true);}return;}
     const nm=String(p.product_name_it||p.product_name||'Prodotto')+(p.brands?' '+String(p.brands).split(',')[0]:'');
     openFood({id:'off-'+code,barcode:code,name:nm.slice(0,60),per:{kcal:num(kcal,950),p:num(n.proteins_100g,100),c:num(n.carbohydrates_100g,100),f:num(n.fat_100g,100),fib:num(n.fiber_100g,100)},unitG:num(p.product_quantity,5000)||null,unitLabel:'confezione',mode:'libera',src:'off'},true);
   }catch(e){looking=false;if($('#scmsg'))$('#scmsg').textContent='Ricerca non riuscita: controlla la connessione e riprova.';}
@@ -994,7 +993,8 @@ function solveAsk(warn,miss){
   $('#ans').hidden=false;$('#ans').innerHTML=h;$('#ans').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 $('#go').addEventListener('click',runAsk);
-$('#scanq').addEventListener('click',()=>{UI.ctx='oggi';openScan();});
+$('#scanq').addEventListener('click',()=>{UI.ctx='oggi';$('#bcphoto').click();});
+$('#labq').addEventListener('click',()=>{if(!aiOn()){toast('Per leggere i valori nutrizionali serve la chiave di Claude: Impostazioni → Claude.');return;}UI.ctx='oggi';$('#photo').click();});
 $('#chips').addEventListener('change',e=>{const i=e.target.dataset.ci;if(i==null)return;const it=Q.scan[+i];if(!it)return;it.mode=e.target.value;if(it.mode==='fissa')it.n=1;else{it.min=0;it.max=it.per.kcal>500?60:400;}});
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;Q.scan.splice(+b.dataset.cx,1);renderChips();});
 $('#want').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();runAsk();}});
