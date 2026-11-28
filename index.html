@@ -116,6 +116,10 @@ textarea{min-height:84px;resize:vertical}
 .alist span{font-size:17px}
 .alist small{grid-column:1/-1;color:var(--mut);font-size:14px}
 .err{color:var(--tom);font-weight:600}
+.chips{display:grid;gap:8px}
+.chip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border:1.5px solid var(--line);border-radius:8px;padding:6px 6px 6px 12px}
+.chip b{flex:1 1 12em;font-weight:600}
+.chip select{width:auto;min-height:38px;margin:0;padding:4px 8px}
 .dayhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .dayhead h2{flex:1;min-width:10em}
 .fast{margin:14px 0;padding:12px 14px;border-left:6px solid var(--tom);background:var(--panel);border-radius:0 8px 8px 0}
@@ -234,7 +238,8 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
       <div class="seg" id="meals2" role="group" aria-label="Pasto"></div>
       <label for="want" class="bigl">Cosa ti va di mangiare?</label>
       <textarea id="want" placeholder="es. una busta di salmone da 100 g, uova, riso e mozzarella"></textarea>
-      <div class="regrow"><button class="btn pri" type="button" id="go">Calcola le quantità</button><button class="btn" type="button" id="kset"></button></div>
+      <div class="chips" id="chips"></div>
+      <div class="regrow"><button class="btn pri" type="button" id="go">Calcola le quantità</button><button class="btn" type="button" id="scanq">Scansiona un codice a barre</button><button class="btn" type="button" id="kset"></button></div>
       <div id="kbox" hidden><label for="kin">Kcal per questo pasto<input id="kin" type="number" inputmode="numeric" min="0" step="10"></label></div>
       <p class="note" id="askmsg"></p>
     </div>
@@ -603,7 +608,7 @@ function attachSearch(inp,box,ctx,onPick){
     else{openFood(blank(q),true);inp.value='';}});
   document.addEventListener('click',e=>{if(!e.target.closest('.search'))box.hidden=true;});
 }
-function routeFood(f){if(UI.ctx==='diario')pickDiary(f);else addItem(f);}
+function routeFood(f){if(UI.ctx==='diario')pickDiary(f);else if(UI.ctx==='oggi')addScan(f);else addItem(f);}
 
 /* ---------- food dialog ---------- */
 function openFood(f,isNew,onSave){
@@ -924,7 +929,9 @@ $('#importf').addEventListener('change',async e=>{const f=e.target.files&&e.targ
     ['profile','foods','weights'].concat(Object.keys(S.log).map(k=>'log-'+k)).forEach(persist);buildProfile();renderAll();toast('Backup importato.');}catch(x){toast('File di backup non valido.');}});
 
 /* ---------- oggi: una domanda ---------- */
-const Q={meal:mealNow(),kcal:null,sol:null,items:null};
+const Q={meal:mealNow(),kcal:null,sol:null,items:null,scan:[]};
+function addScan(f){const it=mk(f);if(it.unitG){it.mode='fissa';it.n=1;}Q.scan.push(it);renderChips();toast(f.name+' aggiunto.');}
+function renderChips(){$('#chips').innerHTML=Q.scan.map((it,i)=>'<div class="chip"><b>'+esc(it.name)+'</b><select data-ci="'+i+'" aria-label="Quantità di '+esc(it.name)+'">'+(it.unitG?'<option value="fissa">'+(it.unitLabel?'1 '+esc(it.unitLabel):'Confezione')+' intera ('+n0(it.unitG)+' g)</option>':'')+'<option value="libera">Quanto ne serve</option></select><button class="ib" type="button" data-cx="'+i+'" aria-label="Togli '+esc(it.name)+'">×</button></div>').join('');Q.scan.forEach((it,i)=>{const s=$('[data-ci="'+i+'"]');if(s)s.value=it.mode==='fissa'&&it.unitG?'fissa':'libera';});}
 function qTarget(){const a=autoTarget(Q.meal);return Q.kcal!=null?Q.kcal:a.kcal;}
 function renderOggi(){
   const a=autoTarget(Q.meal),k=qTarget();
@@ -950,14 +957,15 @@ function itemsFromAI(v){
     if(it.mode==='fissa'){it.n=num(x.n,50)||1;it.unitG=it.unitG||100;}if(it.mode==='pezzi'&&!it.unitG)it.mode='libera';return it;}).filter(Boolean);
 }
 async function runAsk(){
-  const text=$('#want').value.trim(),msg=$('#askmsg');if(!text){msg.textContent='Scrivi cosa ti va di mangiare.';return;}
+  const text=$('#want').value.trim(),msg=$('#askmsg');if(!text&&!Q.scan.length){msg.textContent='Scrivi cosa ti va di mangiare o scansiona un prodotto.';return;}
   const b=$('#go');b.disabled=true;msg.textContent=aiOn()?'Claude sta leggendo…':'';let items=[],miss=[],warn='';
-  if(aiOn()){
+  if(text&&aiOn()){
     try{const v=await askJSON('L\'utente scrive in italiano cosa vuole mangiare: «'+text+'». Elenca gli alimenti. Rispondi solo con un oggetto JSON {"items":[...]} dove ogni elemento ha: "name": nome italiano breve (aggiungi "(crudo)" per pasta, riso, cereali, carne o pesce da cuocere), "kcal","p","c","f","fib": valori per 100 g da tabelle CREA/USDA o dall\'etichetta tipica, "mode": "fissa" se l\'utente indica una quantità precisa o una confezione intera (es. "una busta da 100 g", "2 uova", "una scatoletta"), "pezzi" per cose che si contano senza un numero indicato (uova, frutti, fette), "libera" per tutto il resto, "n": quante confezioni o pezzi se mode è "fissa", "unitG": grammi di un pezzo o della confezione (per "fissa" il peso di una unità), "unitLabel": nome del pezzo o della confezione al singolare o null.');
       items=itemsFromAI(v);if(!items.length)throw new Error('nessun alimento riconosciuto');}
     catch(e){warn='Claude non ha risposto ('+(e&&e.message||'errore')+'): uso la tabella interna.';}
   }
-  if(!items.length){const r=localParse(text);items=r.items;miss=r.miss;}
+  if(text&&!items.length){const r=localParse(text);items=r.items;miss=r.miss;}
+  items=items.concat(Q.scan.map(x=>Object.assign({},x,{key:uid()})));
   b.disabled=false;msg.textContent='';
   if(!items.length){$('#ans').hidden=false;$('#ans').innerHTML=(warn?'<p class="err">'+esc(warn)+'</p>':'')+'<p class="err">Non ho riconosciuto nessun alimento'+(aiOn()?'':': senza la chiave di Claude conosco solo gli alimenti comuni')+'. Prova a scriverli separati da virgole.</p>';return;}
   Q.items=items;solveAsk(warn,miss);
@@ -975,6 +983,9 @@ function solveAsk(warn,miss){
   $('#ans').hidden=false;$('#ans').innerHTML=h;$('#ans').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 $('#go').addEventListener('click',runAsk);
+$('#scanq').addEventListener('click',()=>{UI.ctx='oggi';openScan();});
+$('#chips').addEventListener('change',e=>{const i=e.target.dataset.ci;if(i==null)return;const it=Q.scan[+i];if(!it)return;it.mode=e.target.value;if(it.mode==='fissa')it.n=1;else{it.min=0;it.max=it.per.kcal>500?60:400;}});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-cx]');if(!b)return;Q.scan.splice(+b.dataset.cx,1);renderChips();});
 $('#want').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();runAsk();}});
 $('#meals2').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;Q.meal=b.dataset.m;Q.kcal=null;renderOggi();if(Q.items)solveAsk();});
 $('#kset').addEventListener('click',()=>{const bx=$('#kbox');bx.hidden=!bx.hidden;$('#kin').value=Math.round(qTarget());if(!bx.hidden)$('#kin').focus();});
@@ -982,7 +993,7 @@ $('#kin').addEventListener('input',e=>{const v=e.target.value.trim();Q.kcal=v===
 $('#ans').addEventListener('click',e=>{
   if(e.target.id==='ate'&&Q.sol){const d=today(),now=hm(new Date());S.log[d]=S.log[d]||[];
     Q.sol.rows.filter(r=>r.g>0).forEach(r=>{S.log[d].push({id:uid(),time:now,meal:Q.meal,name:r.it.name,g:Math.round(r.g),qty:r.count!=null?r.count+' '+(r.it.unitLabel||'pz'):null,per:r.it.per,kcal:r.m.kcal,p:r.m.p,c:r.m.c,f:r.m.f,fib:r.m.fib,extra:false});if(!BASEID[r.it.id]){S.foods[r.it.id]=getFood(r.it.id)||{id:r.it.id,name:r.it.name,per:r.it.per,unitG:r.it.unitG,unitLabel:r.it.unitLabel,mode:r.it.mode,src:r.it.src};}touch(r.it.id);});
-    persist('log-'+d);toast(MEALN[Q.meal]+' registrato. Buon appetito!');Q.items=null;Q.sol=null;Q.kcal=null;$('#want').value='';$('#ans').hidden=true;renderAll();}
+    persist('log-'+d);toast(MEALN[Q.meal]+' registrato. Buon appetito!');Q.scan=[];renderChips();Q.items=null;Q.sol=null;Q.kcal=null;$('#want').value='';$('#ans').hidden=true;renderAll();}
   if(e.target.id==='hand'&&Q.items){S.draft={meal:Q.meal,kcal:Q.kcal,p:null,example:false,items:Q.items.map(x=>Object.assign({},x))};saveDraft();renderAll();location.hash='#pasto';}
 });
 $('#xgo').addEventListener('click',async()=>{
