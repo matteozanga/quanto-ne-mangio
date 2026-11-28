@@ -358,6 +358,7 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <div class="dlg" id="dlg" hidden><div class="dlgbox" role="dialog" aria-modal="true" aria-labelledby="dlgt" id="dlgbox"></div></div>
 <div class="toast" id="toast" hidden></div>
 <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+<input type="file" id="bcphoto" accept="image/*" capture="environment" hidden>
 <input type="file" id="importf" accept="application/json,.json" hidden>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
@@ -626,6 +627,7 @@ function openFood(f,isNew,onSave){
 }
 $('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeScan();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeScan();});
+$('#bcphoto').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f&&window.Html5Qrcode)scanPhoto(f);});
 $('#photo').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(f)fromLabel(f);});
 
 /* ---------- derived state ---------- */
@@ -874,16 +876,25 @@ function renderSum(){const c=ctx(),en=c.en,P=c.P,sp=MEALS.reduce((a,m)=>a+(+(P.s
 /* ---------- codice a barre ---------- */
 let scanner=null,looking=false;
 function openScan(){
-  const box=$('#dlgbox');box.innerHTML='<h2 id="dlgt">Codice a barre</h2><div class="reader" id="reader"></div><p class="note" id="scmsg">Inquadra il codice a barre della confezione.</p><label for="bc">Oppure scrivi il codice<input id="bc" inputmode="numeric" autocomplete="off"></label><div class="bar"><button class="btn" type="button" id="scx">Chiudi</button><button class="btn pri" type="button" id="scgo">Cerca</button></div>';
+  const box=$('#dlgbox');box.innerHTML='<h2 id="dlgt">Codice a barre</h2><div class="reader" id="reader"></div><p class="note" id="scmsg">Inquadra il codice a barre dentro il riquadro, con il telefono a 10–15 cm: si legge da solo, senza premere niente.</p><div><button class="btn pri" type="button" id="scph">Fotografa il codice</button></div><div id="reader2" hidden></div><label for="bc">Oppure scrivi il codice<input id="bc" inputmode="numeric" autocomplete="off"></label><div class="bar"><button class="btn" type="button" id="scx">Chiudi</button><button class="btn pri" type="button" id="scgo">Cerca</button></div>';
   $('#dlg').hidden=false;$('#scx').onclick=closeScan;
+  $('#scph').onclick=()=>{$('#bcphoto').click();};
   $('#scgo').onclick=()=>{const c=$('#bc').value.replace(/\D/g,'');if(c.length>=8)lookup(c);};
   $('#bc').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#scgo').click();}});
-  if(!window.Html5Qrcode){$('#reader').hidden=true;$('#scmsg').textContent='Lettore non disponibile: scrivi il codice.';return;}
+  if(!window.Html5Qrcode){$('#reader').hidden=true;$('#scph').hidden=true;$('#scmsg').textContent='Lettore non disponibile: scrivi il codice.';return;}
   try{const F=window.Html5QrcodeSupportedFormats||{};
-    scanner=new Html5Qrcode('reader',{verbose:false,formatsToSupport:[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E].filter(x=>x!=null)});
-    scanner.start({facingMode:'environment'},{fps:10,qrbox:(w,hh)=>({width:Math.floor(Math.min(w*.9,340)),height:Math.floor(Math.min(hh*.6,170))})},t=>{const c=String(t).replace(/\D/g,'');if(c.length>=8)lookup(c);},()=>{})
+    scanner=new Html5Qrcode('reader',{verbose:false,formatsToSupport:FMT(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+    scanner.start({facingMode:'environment'},{fps:15,aspectRatio:1.333,videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1440},advanced:[{focusMode:'continuous'}]},qrbox:(w,hh)=>({width:Math.floor(Math.min(w*.92,360)),height:Math.floor(Math.min(hh*.5,160))})},t=>{const c=String(t).replace(/\D/g,'');if(c.length>=8)lookup(c);},()=>{})
       .catch(()=>{$('#reader').hidden=true;$('#scmsg').textContent='Fotocamera non disponibile: scrivi il codice qui sotto.';});
   }catch(e){$('#reader').hidden=true;$('#scmsg').textContent='Fotocamera non disponibile: scrivi il codice qui sotto.';}
+}
+function FMT(){const F=window.Html5QrcodeSupportedFormats||{};return[F.EAN_13,F.EAN_8,F.UPC_A,F.UPC_E].filter(x=>x!=null);}
+async function scanPhoto(file){
+  const m=$('#scmsg');if(m)m.textContent='Leggo il codice dalla foto…';
+  try{if(scanner){try{await scanner.stop();}catch(e){}}
+    const r=new Html5Qrcode('reader2',{verbose:false,formatsToSupport:FMT(),experimentalFeatures:{useBarCodeDetectorIfSupported:true}});
+    const t=await r.scanFile(file,false);try{r.clear();}catch(e){}const c=String(t).replace(/\D/g,'');if(c.length>=8){lookup(c);return;}throw 0;}
+  catch(e){if(m)m.textContent='Non riesco a leggere il codice nella foto: riprova più da vicino e con buona luce, oppure scrivi il numero qui sotto.';}
 }
 async function closeScan(){const s=scanner;scanner=null;if(s){try{await s.stop();}catch(e){}try{s.clear();}catch(e){}}$('#dlg').hidden=true;}
 async function lookup(code){
