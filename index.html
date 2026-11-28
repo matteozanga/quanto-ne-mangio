@@ -473,7 +473,7 @@ if(!S.draft){S.draft={meal:'pranzo',kcal:400,p:null,example:true,items:[
 function mk(f){return{key:uid(),id:f.id,name:f.name,per:Object.assign({},f.per),unitG:f.unitG||null,unitLabel:f.unitLabel||null,mode:f.mode||'libera',n:1,min:f.mode==='pezzi'?1:0,max:f.mode==='pezzi'?4:(f.per.kcal>500?60:400),src:f.src||'base'};}
 
 /* ---------- persistence ---------- */
-const EMBED={url:'',anon:''};
+const EMBED={url:'https://ocghcedcfqwrhhvgdlmr.supabase.co',anon:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZ2hjZWRjZnF3cmhodmdkbG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzE0MzUsImV4cCI6MjExMTQ0NzQzNX0.UH6aoIsAsu9IIYaxhz9AI59kuQqxxA1Y1MAIh3s1LY4'};
 const CFG_K='quanto-cfg';let CFG={};try{CFG=JSON.parse(localStorage.getItem(CFG_K)||'{}')||{};}catch(e){}
 const cfgUrl=()=>CFG.url||EMBED.url,cfgAnon=()=>CFG.anon||EMBED.anon;
 let sb=null,suid=null;const timers={},queues={};
