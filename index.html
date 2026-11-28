@@ -410,8 +410,8 @@ function periodInfo(P,days,log,today,en){
   if(P.recover&&rest.length){
     const rn=rest.filter(d=>type[d]!=='digiuno'),nfr=rest.length-rn.length,swr=rn.reduce((a,d)=>a+W(type[d]),0);
     const pool=total-eatenPast-nfr*fastK;let gap=0;
-    rn.forEach(d=>{const raw=swr?pool*W(type[d])/swr:0,v=Math.min(Math.max(raw,floor),cap*W(type[d]));gap+=raw-v;alloc[d]=v;});
-    if(gap<-50)note={t:'over',kcal:-gap};else if(gap>50)note={t:'under',kcal:gap};
+    rn.forEach(d=>{const raw=swr?pool*W(type[d])/swr:0,v=Math.max(Math.min(raw,plan[d]),floor);if(raw<v)gap+=raw-v;alloc[d]=v;});
+    if(gap<-50)note={t:'over',kcal:-gap};
   }
   const eatenTotal=eatenPast+rest.reduce((a,d)=>a+eaten[d].kcal,0);
   let runFast=0,maxRun=0;dates.forEach(d=>{runFast=type[d]==='digiuno'?runFast+1:0;maxRun=Math.max(maxRun,runFast);});
@@ -1025,7 +1025,7 @@ $('#xres').addEventListener('click',e=>{const F=UI.free;if(!F)return;const x=e.t
 
 /* ---------- header, routing ---------- */
 function renderStatus(){const c=ctx(),t=c.t,e=E.sum(S.log[t]||[]),al=dayAlloc(c,t),rem=c.pi.total-c.pi.eatenTotal;
-  $('#status').innerHTML='<div><b>'+n0(Math.max(al-e.kcal,0))+' kcal</b><span>restano oggi su '+n0(al)+'</span></div><div><b>'+n0(e.p)+' / '+n0(c.en.protein)+' g</b><span>proteine di oggi</span></div><div><b>'+n0(rem)+' kcal</b><span>nel periodo, '+c.pi.rest.length+' giorni</span></div>';}
+  $('#status').innerHTML='<div><b>'+n0(Math.max(al-e.kcal,0))+' kcal</b><span>restano oggi su '+n0(al)+'</span></div><div><b>'+n0(e.p)+' / '+n0(c.en.protein)+' g</b><span>proteine di oggi</span></div><div><b>'+n0(rem)+' kcal</b><span>nel periodo, '+c.pi.rest.length+(c.pi.rest.length===1?' giorno':' giorni')+'</span></div>';}
 const VIEWS=['oggi','pasto','diario','periodo','andamento','profilo'];
 function route(){const h=(location.hash||'#oggi').slice(1),v=VIEWS.includes(h)?h:'oggi';VIEWS.forEach(x=>$('#v-'+x).hidden=x!==v);$$('.tabs a').forEach(a=>a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false'));renderMini();if(v==='pasto')drawPlate();if(v==='andamento')drawWeights();}
 window.addEventListener('hashchange',route);
@@ -1033,7 +1033,7 @@ function renderAll(skipProfile){renderStatus();renderOggi();drawMeals();renderIt
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600);}
 setInterval(()=>{if(UI.ddate===today()&&!$('#v-diario').hidden){const ft=fastText();$('#fast').hidden=!ft;$('#fast').innerHTML=ft;}},30000);
 
-const VERSION='2026-11-28-4';
+const VERSION='2026-11-29-1';
 (async()=>{try{const t=await fetch(location.pathname+'?nocache='+Date.now(),{cache:'no-store'}).then(r=>r.text()),m=t.match(/const VERSION='([^']+)'/);
   if(m&&m[1]!==VERSION&&sessionStorage.getItem('qnm-upd')!==m[1]){sessionStorage.setItem('qnm-upd',m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);}}catch(e){}})();
 attachSearch($('#q'),$('#qres'),'pasto',addItem);
