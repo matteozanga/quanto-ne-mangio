@@ -1033,6 +1033,9 @@ function renderAll(skipProfile){renderStatus();renderOggi();drawMeals();renderIt
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600);}
 setInterval(()=>{if(UI.ddate===today()&&!$('#v-diario').hidden){const ft=fastText();$('#fast').hidden=!ft;$('#fast').innerHTML=ft;}},30000);
 
+const VERSION='2026-11-28-4';
+(async()=>{try{const t=await fetch(location.pathname+'?nocache='+Date.now(),{cache:'no-store'}).then(r=>r.text()),m=t.match(/const VERSION='([^']+)'/);
+  if(m&&m[1]!==VERSION&&sessionStorage.getItem('qnm-upd')!==m[1]){sessionStorage.setItem('qnm-upd',m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);}}catch(e){}})();
 attachSearch($('#q'),$('#qres'),'pasto',addItem);
 attachSearch($('#q2'),$('#qres2'),'diario',pickDiary);
 buildProfile();renderAll();route();
