@@ -21,5 +21,11 @@ jobs:
             "$SUPABASE_URL/rest/v1/docs?select=key&limit=1" \
             -H "apikey: $SUPABASE_ANON" \
             -H "Authorization: Bearer $SUPABASE_ANON")
-          echo "HTTP $code"; cat /tmp/out.txt; echo
-          test "$code" -lt 400
+          echo "DB: HTTP $code"; cat /tmp/out.txt; echo
+          # 200 = ok; 401 con codice 42501 = la query è arrivata a Postgres
+          # (bloccata dalle regole di sicurezza, ma conta come attività)
+          if [ "$code" -ge 400 ] && ! grep -q 42501 /tmp/out.txt; then exit 1; fi
+          auth=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_ANON")
+          echo "Auth: HTTP $auth"
+          test "$auth" -lt 400
