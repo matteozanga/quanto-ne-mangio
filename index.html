@@ -508,10 +508,10 @@ const BASE=[
 const BASEID=Object.fromEntries(BASE.map(f=>[f.id,f]));
 
 const DEF={simple:false,simpleKcal:1900,sex:'m',age:40,height:168,weight:76.6,bf:26.5,activity:1.375,goal:68,pace:.5,prot:1.8,period:7,anchor:'2026-11-23',floor:1500,recover:true,useAdaptive:true,highDays:[],ifMode:'16:8',winStart:'12:00',winEnd:'20:00',fastDays:[],fastKcal:550,split:{colazione:0,pranzo:45,cena:45,spuntino:10}};
-const S={profile:JSON.parse(JSON.stringify(DEF)),days:{},foods:{},recent:{},weights:[],log:{},draft:null};
+const S={profile:JSON.parse(JSON.stringify(DEF)),days:{},foods:{},recent:{},weights:[],log:{},draft:null,ts:{}};
 const UI={ddate:today(),opt:0,pick:null,free:null,ctx:'pasto'};
 const LS='quanto-ne-mangio-v1';
-try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(o&&typeof o==='object'){['days','foods','recent','log','draft'].forEach(k=>{if(o[k])S[k]=o[k];});if(Array.isArray(o.weights))S.weights=o.weights;if(o.profile)S.profile=Object.assign({},DEF,o.profile);}}catch(e){}
+try{const o=JSON.parse(localStorage.getItem(LS)||'null');if(o&&typeof o==='object'){['days','foods','recent','log','draft','ts'].forEach(k=>{if(o[k])S[k]=o[k];});if(Array.isArray(o.weights))S.weights=o.weights;if(o.profile)S.profile=Object.assign({},DEF,o.profile);}}catch(e){}
 if(!S.draft){S.draft={meal:'pranzo',kcal:400,p:null,example:true,items:[
   mk(BASEID['b-salmone-affumicato']),Object.assign(mk(BASEID['b-uova-intere']),{min:1,max:3}),mk(BASEID['b-riso-crudo']),Object.assign(mk(BASEID['b-mozzarella']),{max:125})]};}
 function mk(f){return{key:uid(),id:f.id,name:f.name,per:Object.assign({},f.per),unitG:f.unitG||null,unitLabel:f.unitLabel||null,mode:f.mode||'libera',n:1,min:f.mode==='pezzi'?1:0,max:f.mode==='pezzi'?4:(f.per.kcal>500?60:400),src:f.src||'base'};}
@@ -520,9 +520,9 @@ function mk(f){return{key:uid(),id:f.id,name:f.name,per:Object.assign({},f.per),
 const EMBED={url:'https://ocghcedcfqwrhhvgdlmr.supabase.co',anon:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZ2hjZWRjZnF3cmhodmdkbG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzE0MzUsImV4cCI6MjExMTQ0NzQzNX0.UH6aoIsAsu9IIYaxhz9AI59kuQqxxA1Y1MAIh3s1LY4'};
 const CFG_K='quanto-cfg';let CFG={};try{CFG=JSON.parse(localStorage.getItem(CFG_K)||'{}')||{};}catch(e){}
 const cfgUrl=()=>CFG.url||EMBED.url,cfgAnon=()=>CFG.anon||EMBED.anon;
-let sb=null,suid=null;const timers={},queues={};
+let sb=null,suid=null,hasCfgHide=false;const timers={},queues={};
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
-function persist(key){lsSave();if(!sb||!suid)return;clearTimeout(timers[key]);timers[key]=setTimeout(()=>{queues[key]=(queues[key]||Promise.resolve()).then(()=>write(key)).catch(()=>setSync('Errore di sincronizzazione: i dati restano sul dispositivo'));},450);}
+function persist(key){S.ts=S.ts||{};S.ts[key]=Date.now();lsSave();if(dbxOn()){dbxSchedule();return;}if(!sb||!suid)return;clearTimeout(timers[key]);timers[key]=setTimeout(()=>{queues[key]=(queues[key]||Promise.resolve()).then(()=>write(key)).catch(()=>setSync('Errore di sincronizzazione: i dati restano sul dispositivo'));},450);}
 function bodyOf(key){
   if(key==='profile')return{profile:S.profile,days:S.days};
   if(key==='foods')return{items:S.foods,recent:S.recent};
@@ -533,7 +533,50 @@ async function write(key){const b=bodyOf(key);
   const r=b===null?await sb.from('docs').delete().eq('user_id',suid).eq('key',key):await sb.from('docs').upsert({user_id:suid,key,body:b,updated_at:new Date().toISOString()});
   if(r.error)throw r.error;if(UI.email)setSync('Sincronizzato · '+UI.email);}
 function setSync(t){$('#sync').textContent=t;}
+/* ---------- Dropbox ---------- */
+const DBX_KEY='z0f4ni6k90266tp';
+const DBXK='quanto-dbx';let DBX={};try{DBX=JSON.parse(localStorage.getItem(DBXK)||'{}')||{};}catch(e){}
+const dbxOn=()=>!!(DBX_KEY&&DBX.refresh),REDIR=location.origin+location.pathname,DPATH='/dati.json';
+function saveDbx(){try{localStorage.setItem(DBXK,JSON.stringify(DBX));}catch(e){}}
+function b64url(buf){let s='';new Uint8Array(buf).forEach(b=>s+=String.fromCharCode(b));return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+async function dbxLogin(){const v=b64url(crypto.getRandomValues(new Uint8Array(48)));try{localStorage.setItem('dbx-v',v);}catch(e){}const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://www.dropbox.com/oauth2/authorize?'+new URLSearchParams({client_id:DBX_KEY,response_type:'code',code_challenge:ch,code_challenge_method:'S256',redirect_uri:REDIR,token_access_type:'offline',state:'dbx'});}
+async function dbxCallback(){const q=new URLSearchParams(location.search);if(q.get('state')!=='dbx')return;history.replaceState(null,'',REDIR+location.hash);
+  const v=localStorage.getItem('dbx-v'),code=q.get('code');if(!v||!code){toast('Collegamento a Dropbox annullato.');return;}
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({code,grant_type:'authorization_code',client_id:DBX_KEY,code_verifier:v,redirect_uri:REDIR})});const j=await r.json();
+  localStorage.removeItem('dbx-v');if(!j.refresh_token){toast('Collegamento a Dropbox non riuscito.');return;}
+  DBX={refresh:j.refresh_token,access:j.access_token,exp:Date.now()+((j.expires_in||14400)-60)*1000};saveDbx();toast('Dropbox collegato.');}
+async function dbxToken(){if(DBX.access&&Date.now()<DBX.exp)return DBX.access;
+  const r=await fetch('https://api.dropboxapi.com/oauth2/token',{method:'POST',body:new URLSearchParams({grant_type:'refresh_token',refresh_token:DBX.refresh,client_id:DBX_KEY})}),j=await r.json().catch(()=>({}));
+  if(!j.access_token){if(r.status===400||r.status===401){DBX={};saveDbx();renderAcct();setSync('Ricollega Dropbox in Impostazioni');}throw new Error('token');}
+  DBX.access=j.access_token;DBX.exp=Date.now()+((j.expires_in||14400)-60)*1000;saveDbx();return DBX.access;}
+async function dbxGet(){const t=await dbxToken(),r=await fetch('https://content.dropboxapi.com/2/files/download',{method:'POST',headers:{Authorization:'Bearer '+t,'Dropbox-API-Arg':JSON.stringify({path:DPATH})}});
+  if(r.status===409)return{data:null,rev:null};if(!r.ok)throw new Error('dl '+r.status);let meta={};try{meta=JSON.parse(r.headers.get('dropbox-api-result')||'{}');}catch(e){}return{data:await r.json(),rev:meta.rev||null};}
+async function dbxPut(obj,rev){const t=await dbxToken(),mode=rev?{'.tag':'update',update:rev}:{'.tag':'add'};
+  const r=await fetch('https://content.dropboxapi.com/2/files/upload',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'application/octet-stream','Dropbox-API-Arg':JSON.stringify({path:DPATH,mode,autorename:false,mute:true})},body:JSON.stringify(obj)});
+  if(r.status===409)return null;if(!r.ok)throw new Error('up '+r.status);return(await r.json()).rev||'ok';}
+function allKeys(){return['profile','foods','weights'].concat(Object.keys(S.log).map(d=>'log-'+d));}
+function snapshot(){const ts={};allKeys().forEach(k=>ts[k]=(S.ts&&S.ts[k])||1);return{app:'quanto-ne-mangio',v:1,ts,profile:{profile:S.profile,days:S.days},foods:{items:S.foods,recent:S.recent},weights:S.weights,log:S.log};}
+function mergeRemote(d){let ch=false;const rt=d.ts||{};S.ts=S.ts||{};
+  Object.keys(rt).forEach(k=>{if((rt[k]||0)<=(S.ts[k]||0))return;ch=true;S.ts[k]=rt[k];
+    if(k==='profile'){S.profile=Object.assign({},DEF,(d.profile||{}).profile||{});S.days=(d.profile||{}).days||{};}
+    else if(k==='foods'){S.foods=(d.foods||{}).items||{};S.recent=(d.foods||{}).recent||{};}
+    else if(k==='weights'){S.weights=Array.isArray(d.weights)?d.weights.slice():[];}
+    else if(/^log-\d{4}-\d{2}-\d{2}$/.test(k)){const e=(d.log||{})[k.slice(4)];S.log[k.slice(4)]=Array.isArray(e)?e.slice():[];}});
+  return ch;}
+function localNewer(d){const rt=(d&&d.ts)||{};return allKeys().some(k=>!(k in rt)||((S.ts&&S.ts[k])||0)>rt[k]);}
+let dbxBusy=false,dbxDirty=false;
+function dbxSchedule(){dbxDirty=true;clearTimeout(timers.dbx);timers.dbx=setTimeout(dbxSync,1200);}
+async function dbxSync(){if(!dbxOn())return;if(dbxBusy){dbxDirty=true;return;}dbxBusy=true;dbxDirty=false;
+  try{for(let i=0;i<3;i++){const g=await dbxGet();if(g.data&&mergeRemote(g.data)){lsSave();buildProfile();renderAll();}
+      if(g.data&&!localNewer(g.data))break;if(await dbxPut(snapshot(),g.rev))break;}
+    setSync('Sincronizzato con Dropbox');}
+  catch(e){if(dbxOn())setSync('Dropbox non raggiungibile: dati salvati sul dispositivo');}
+  dbxBusy=false;if(dbxDirty)dbxSchedule();}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dbxOn())dbxSync();});
+
 function connect(){
+  if(dbxOn()){setSync('Sincronizzazione con Dropbox…');renderAcct();dbxSync();return;}
   if(!cfgUrl()||!cfgAnon()||!window.supabase){setSync('Salvato solo su questo dispositivo');renderAcct();return;}
   try{sb=window.supabase.createClient(cfgUrl(),cfgAnon(),{auth:{flowType:'pkce',persistSession:true,detectSessionInUrl:true}});}catch(e){sb=null;setSync('Configurazione Supabase non valida');renderAcct();return;}
   setSync('Accedi per sincronizzare');
@@ -917,15 +960,22 @@ async function lookup(code){
 
 /* ---------- account, chiave, backup ---------- */
 function renderAcct(){
-  const hasCfg=!!(cfgUrl()&&cfgAnon());let h='<fieldset class="pform" style="border:0;padding:0;margin:0"></fieldset><h3 style="border-top:3px solid var(--ink);padding-top:12px">Sincronizzazione</h3>';
+  const hasCfg=!!(cfgUrl()&&cfgAnon());let h='<h3 style="border-top:3px solid var(--ink);padding-top:12px">Dropbox</h3>';
+  if(!DBX_KEY)h+='<p class="note">Collegamento a Dropbox in preparazione.</p>';
+  else if(dbxOn())h+='<div class="row"><p style="flex:1">Collegato: diario, pesate e alimenti sono nel file <b>Applicazioni/Quanto ne mangio/dati.json</b> della tua Dropbox, uguali su tutti i dispositivi collegati.</p><button class="btn" type="button" id="dbxout">Scollega</button></div>';
+  else h+='<div class="row"><p style="flex:1">Salva i dati nella tua Dropbox: il collegamento non scade e funziona su tutti i dispositivi. I dati che hai già vengono copiati lì.</p><button class="btn pri" type="button" id="dbxin">Collega Dropbox</button></div>';
+  if(dbxOn())hasCfgHide=true;else hasCfgHide=false;
+  h+='<div'+(dbxOn()?' hidden':'')+'><h3 style="border-top:3px solid var(--ink);padding-top:12px">Sincronizzazione precedente (Supabase)</h3>';
   if(!hasCfg||UI.editCfg)h+='<p class="note">Inserisci i dati del tuo progetto Supabase (Project settings → API).</p><div class="row"><label for="cu">Project URL<input id="cu" placeholder="https://xxxx.supabase.co" value="'+esc(CFG.url||EMBED.url)+'"></label><label for="ca">Chiave anon public<input id="ca" value="'+esc(CFG.anon||EMBED.anon)+'"></label><button class="btn pri" type="button" id="csave">Salva</button></div>';
   else if(!suid)h+='<div class="row"><label for="em">La tua email<input id="em" type="email" autocomplete="email"></label><button class="btn pri" type="button" id="esend">Inviami il link di accesso</button></div><p class="note">Apri il link dell\'email nello stesso browser in cui usi la pagina. <button class="btn" type="button" id="cedit" style="min-height:36px;padding:2px 10px">Cambia progetto</button></p>';
   else h+='<div class="row"><p style="flex:1">Connesso come <b>'+esc(UI.email)+'</b>: diario, pesate e alimenti sono uguali su tutti i tuoi dispositivi.</p><button class="btn" type="button" id="eout">Esci</button></div>';
-  h+='<h3 style="border-top:3px solid var(--ink);padding-top:12px">Claude</h3><p class="note">Serve per le stime a parole e per leggere le etichette. La chiave resta solo su questo dispositivo e ogni richiesta costa pochi centesimi o meno.</p><div class="row"><label for="ak">Chiave API Anthropic<input id="ak" type="password" autocomplete="off" placeholder="'+(AI.key?'salvata: •••• '+esc(AI.key.slice(-4)):'sk-ant-…')+'"></label><label for="amod">Modello<select id="amod"><option value="claude-haiku-5-5">Haiku 5.5 (economico)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (più preciso)</option></select></label><button class="btn pri" type="button" id="asave">Salva</button>'+(AI.key?'<button class="btn" type="button" id="adel">Rimuovi</button>':'')+'</div>';
+  h+='</div><h3 style="border-top:3px solid var(--ink);padding-top:12px">Claude</h3><p class="note">Serve per le stime a parole e per leggere le etichette. La chiave resta solo su questo dispositivo e ogni richiesta costa pochi centesimi o meno.</p><div class="row"><label for="ak">Chiave API Anthropic<input id="ak" type="password" autocomplete="off" placeholder="'+(AI.key?'salvata: •••• '+esc(AI.key.slice(-4)):'sk-ant-…')+'"></label><label for="amod">Modello<select id="amod"><option value="claude-haiku-5-5">Haiku 5.5 (economico)</option><option value="claude-sonnet-5-5">Sonnet 5.5 (più preciso)</option></select></label><button class="btn pri" type="button" id="asave">Salva</button>'+(AI.key?'<button class="btn" type="button" id="adel">Rimuovi</button>':'')+'</div>';
   h+='<h3 style="border-top:3px solid var(--ink);padding-top:12px">Backup</h3><div class="row"><button class="btn" type="button" id="bexp">Esporta i dati</button><button class="btn" type="button" id="bimp">Importa un backup</button></div>';
   $('#acct').innerHTML=h;$('#amod').value=AI.model||'claude-haiku-5-5';
 }
 $('#acct').addEventListener('click',async e=>{const id=e.target.id;
+  if(id==='dbxin'){dbxLogin();return;}
+  if(id==='dbxout'){DBX={};saveDbx();setSync('Salvato solo su questo dispositivo');renderAcct();toast('Dropbox scollegato: i dati restano anche su questo dispositivo.');return;}
   if(id==='csave'){const u=$('#cu').value.trim(),a=$('#ca').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(u)||a.length<20){toast('Controlla URL e chiave.');return;}CFG={url:u.replace(/\/$/,''),anon:a};try{localStorage.setItem(CFG_K,JSON.stringify(CFG));}catch(x){}location.reload();}
   if(id==='cedit'){UI.editCfg=true;renderAcct();}
   if(id==='esend'){const em=$('#em').value.trim();if(!em||!sb)return;e.target.disabled=true;const r=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});e.target.disabled=false;toast(r.error?'Invio non riuscito: '+r.error.message:'Controlla la posta: ti ho mandato il link.');}
@@ -1037,13 +1087,13 @@ function renderAll(skipProfile){renderStatus();renderOggi();drawMeals();renderIt
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600);}
 setInterval(()=>{if(UI.ddate===today()&&!$('#v-diario').hidden){const ft=fastText();$('#fast').hidden=!ft;$('#fast').innerHTML=ft;}},30000);
 
-const VERSION='2026-11-29-2';
-(async()=>{try{const t=await fetch(location.pathname+'?nocache='+Date.now(),{cache:'no-store'}).then(r=>r.text()),m=t.match(/const VERSION='([^']+)'/);
+const VERSION='2026-12-18-1';
+(async()=>{if(/state=dbx/.test(location.search))return;try{const t=await fetch(location.pathname+'?nocache='+Date.now(),{cache:'no-store'}).then(r=>r.text()),m=t.match(/const VERSION='([^']+)'/);
   if(m&&m[1]!==VERSION&&sessionStorage.getItem('qnm-upd')!==m[1]){sessionStorage.setItem('qnm-upd',m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);}}catch(e){}})();
 attachSearch($('#q'),$('#qres'),'pasto',addItem);
 attachSearch($('#q2'),$('#qres2'),'diario',pickDiary);
 buildProfile();renderAll();route();
-$('#freego').hidden=!aiOn();connect();
+$('#freego').hidden=!aiOn();(async()=>{try{await dbxCallback();}catch(e){toast('Collegamento a Dropbox non riuscito.');}connect();})();
 }
 </script>
 </body>
