@@ -1,31 +1,33 @@
 name: Keep Supabase awake
 
 # Supabase mette in pausa i progetti gratuiti dopo 7 giorni senza attività.
-# Questo job interroga il database ogni 2 giorni per tenerlo attivo.
+# Ogni giorno questo job chiama la funzione keepalive(), che scrive davvero
+# nel database (tabella heartbeat): una richiesta respinta dalle regole di
+# sicurezza non conta come attività, una scrittura sì.
 on:
   schedule:
-    - cron: "17 6 */2 * *"
+    - cron: "23 5 * * *"
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Query Supabase
+      - name: Scrivi nel database
         env:
           SUPABASE_URL: https://ocghcedcfqwrhhvgdlmr.supabase.co
           # Chiave "anon" pubblica, già presente in index.html
           SUPABASE_ANON: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZ2hjZWRjZnF3cmhodmdkbG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzE0MzUsImV4cCI6MjExMTQ0NzQzNX0.UH6aoIsAsu9IIYaxhz9AI59kuQqxxA1Y1MAIh3s1LY4
         run: |
-          code=$(curl -s -o /tmp/out.txt -w "%{http_code}" \
-            "$SUPABASE_URL/rest/v1/docs?select=key&limit=1" \
-            -H "apikey: $SUPABASE_ANON" \
-            -H "Authorization: Bearer $SUPABASE_ANON")
-          echo "DB: HTTP $code"; cat /tmp/out.txt; echo
-          # 200 = ok; 401 con codice 42501 = la query è arrivata a Postgres
-          # (bloccata dalle regole di sicurezza, ma conta come attività)
-          if [ "$code" -ge 400 ] && ! grep -q 42501 /tmp/out.txt; then exit 1; fi
-          auth=$(curl -s -o /dev/null -w "%{http_code}" \
-            "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_ANON")
-          echo "Auth: HTTP $auth"
-          test "$auth" -lt 400
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/out.txt -w "%{http_code}" -X POST \
+              "$SUPABASE_URL/rest/v1/rpc/keepalive" \
+              -H "apikey: $SUPABASE_ANON" \
+              -H "Authorization: Bearer $SUPABASE_ANON" \
+              -H "Content-Type: application/json" -d '{}')
+            echo "Tentativo $i: HTTP $code"; cat /tmp/out.txt; echo
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::error::Supabase non risponde: forse il progetto è in pausa. Riattivalo da supabase.com/dashboard."
+          exit 1
