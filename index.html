@@ -361,7 +361,6 @@ summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:
 <div id="reader2" hidden></div>
 <input type="file" id="bcphoto" accept="image/*" capture="environment" hidden>
 <input type="file" id="importf" accept="application/json,.json" hidden>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 
 <script id="engine">
@@ -517,9 +516,9 @@ if(!S.draft){S.draft={meal:'pranzo',kcal:400,p:null,example:true,items:[
 function mk(f){return{key:uid(),id:f.id,name:f.name,per:Object.assign({},f.per),unitG:f.unitG||null,unitLabel:f.unitLabel||null,mode:f.mode||'libera',n:1,min:f.mode==='pezzi'?1:0,max:f.mode==='pezzi'?4:(f.per.kcal>500?60:400),src:f.src||'base'};}
 
 /* ---------- persistence ---------- */
-const EMBED={url:'https://ocghcedcfqwrhhvgdlmr.supabase.co',anon:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9jZ2hjZWRjZnF3cmhodmdkbG1yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU4NzE0MzUsImV4cCI6MjExMTQ0NzQzNX0.UH6aoIsAsu9IIYaxhz9AI59kuQqxxA1Y1MAIh3s1LY4'};
+const EMBED={url:'',anon:''};
 const CFG_K='quanto-cfg';let CFG={};try{CFG=JSON.parse(localStorage.getItem(CFG_K)||'{}')||{};}catch(e){}
-const cfgUrl=()=>CFG.url||EMBED.url,cfgAnon=()=>CFG.anon||EMBED.anon;
+const cfgUrl=()=>'',cfgAnon=()=>'';
 let sb=null,suid=null,hasCfgHide=false;const timers={},queues={};
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}}
 function persist(key){S.ts=S.ts||{};S.ts[key]=Date.now();lsSave();if(dbxOn()){dbxSchedule();return;}if(!sb||!suid)return;clearTimeout(timers[key]);timers[key]=setTimeout(()=>{queues[key]=(queues[key]||Promise.resolve()).then(()=>write(key)).catch(()=>setSync('Errore di sincronizzazione: i dati restano sul dispositivo'));},450);}
@@ -965,7 +964,7 @@ function renderAcct(){
   else if(dbxOn())h+='<div class="row"><p style="flex:1">Collegato: diario, pesate e alimenti sono nel file <b>Applicazioni/Quanto ne mangio/dati.json</b> della tua Dropbox, uguali su tutti i dispositivi collegati.</p><button class="btn" type="button" id="dbxout">Scollega</button></div>';
   else h+='<div class="row"><p style="flex:1">Salva i dati nella tua Dropbox: il collegamento non scade e funziona su tutti i dispositivi. I dati che hai già vengono copiati lì.</p><button class="btn pri" type="button" id="dbxin">Collega Dropbox</button></div>';
   if(dbxOn())hasCfgHide=true;else hasCfgHide=false;
-  h+='<div'+(dbxOn()?' hidden':'')+'><h3 style="border-top:3px solid var(--ink);padding-top:12px">Sincronizzazione precedente (Supabase)</h3>';
+  h+='<div hidden><h3 style="border-top:3px solid var(--ink);padding-top:12px">Sincronizzazione precedente (Supabase)</h3>';
   if(!hasCfg||UI.editCfg)h+='<p class="note">Inserisci i dati del tuo progetto Supabase (Project settings → API).</p><div class="row"><label for="cu">Project URL<input id="cu" placeholder="https://xxxx.supabase.co" value="'+esc(CFG.url||EMBED.url)+'"></label><label for="ca">Chiave anon public<input id="ca" value="'+esc(CFG.anon||EMBED.anon)+'"></label><button class="btn pri" type="button" id="csave">Salva</button></div>';
   else if(!suid)h+='<div class="row"><label for="em">La tua email<input id="em" type="email" autocomplete="email"></label><button class="btn pri" type="button" id="esend">Inviami il link di accesso</button></div><p class="note">Apri il link dell\'email nello stesso browser in cui usi la pagina. <button class="btn" type="button" id="cedit" style="min-height:36px;padding:2px 10px">Cambia progetto</button></p>';
   else h+='<div class="row"><p style="flex:1">Connesso come <b>'+esc(UI.email)+'</b>: diario, pesate e alimenti sono uguali su tutti i tuoi dispositivi.</p><button class="btn" type="button" id="eout">Esci</button></div>';
@@ -1087,7 +1086,7 @@ function renderAll(skipProfile){renderStatus();renderOggi();drawMeals();renderIt
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600);}
 setInterval(()=>{if(UI.ddate===today()&&!$('#v-diario').hidden){const ft=fastText();$('#fast').hidden=!ft;$('#fast').innerHTML=ft;}},30000);
 
-const VERSION='2026-12-18-1';
+const VERSION='2026-12-25-1';
 (async()=>{if(/state=dbx/.test(location.search))return;try{const t=await fetch(location.pathname+'?nocache='+Date.now(),{cache:'no-store'}).then(r=>r.text()),m=t.match(/const VERSION='([^']+)'/);
   if(m&&m[1]!==VERSION&&sessionStorage.getItem('qnm-upd')!==m[1]){sessionStorage.setItem('qnm-upd',m[1]);location.replace(location.pathname+'?v='+encodeURIComponent(m[1])+location.hash);}}catch(e){}})();
 attachSearch($('#q'),$('#qres'),'pasto',addItem);
